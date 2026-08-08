@@ -1,0 +1,12 @@
+{
+  "java.jdt.ls.java.home": "C:\\Program Files\\Microsoft\\jdk-17.0.12.7-hotspot",
+  "java.configuration.runtimes": [
+    {
+      "name": "JavaSE-17",
+      "path": "C:\\Program Files\\Microsoft\\jdk-17.0.12.7-hotspot",
+      "default": true
+    }
+  ],
+  "java.import.maven.enabled": true,
+  "java.import.gradle.enabled": false
+}
