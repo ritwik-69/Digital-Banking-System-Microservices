@@ -76,4 +76,3 @@ cd api-gateway && mvn spring-boot:run
 ```
 
 ---
-## "Don't forget to fork and star the repo".
