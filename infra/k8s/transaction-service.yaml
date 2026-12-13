@@ -1,0 +1,94 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: transaction-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels: &id001
+      app: transaction-service
+  template:
+    metadata:
+      labels: *id001
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - name: transaction-service
+        image: banking/transaction-service:local
+        ports:
+        - containerPort: 8082
+          name: http
+        resources:
+          requests:
+            cpu: 100m
+            memory: 256Mi
+          limits:
+            cpu: '1'
+            memory: 768Mi
+        imagePullPolicy: IfNotPresent
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 10001
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+        readinessProbe:
+          httpGet:
+            path: /actuator/health/readiness
+            port: http
+          timeoutSeconds: 3
+          periodSeconds: 5
+          failureThreshold: 3
+        livenessProbe:
+          httpGet:
+            path: /actuator/health/liveness
+            port: http
+          timeoutSeconds: 3
+          periodSeconds: 10
+          failureThreshold: 3
+        startupProbe:
+          httpGet:
+            path: /actuator/health/liveness
+            port: http
+          timeoutSeconds: 3
+          periodSeconds: 5
+          failureThreshold: 48
+        envFrom:
+        - configMapRef:
+            name: bank-config
+        env:
+        - name: SPRING_DATASOURCE_URL
+          value: jdbc:mysql://mysql:3306/transaction_db?allowPublicKeyRetrieval=true&useSSL=false
+        - name: DB_USER
+          value: transaction
+        - name: DB_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: bank-secrets
+              key: TRANSACTION_PASSWORD
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: transaction-service
+spec:
+  selector:
+    app: transaction-service
+  ports:
+  - name: http
+    port: 8082
+    targetPort: 8082
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: transaction-service-metrics
+spec:
+  selector:
+    app: transaction-service
+  ports:
+  - name: http
+    port: 8082
+    targetPort: 8082
+  clusterIP: None

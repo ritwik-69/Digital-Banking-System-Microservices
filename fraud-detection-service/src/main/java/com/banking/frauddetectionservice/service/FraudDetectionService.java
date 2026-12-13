@@ -1,6 +1,5 @@
 package com.banking.frauddetectionservice.service;
 
-import com.banking.frauddetectionservice.client.AccountServiceClient;
 import com.banking.frauddetectionservice.model.FraudCheckResult;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -20,7 +19,7 @@ import java.util.concurrent.TimeUnit;
 @RequiredArgsConstructor
 public class FraudDetectionService {
 
-    private final AccountServiceClient accountServiceClient;
+    private final BalanceReader accountServiceClient;
     private final KafkaTemplate<String, Object> kafkaTemplate;
     private final RedisTemplate<String, String> redisTemplate;
 
@@ -62,7 +61,7 @@ public class FraudDetectionService {
             verificationEvent.put("amount", amount);
             verificationEvent.put("reason", result.getReason());
 
-            kafkaTemplate.send(VERIFICATION_REQUIRED_TOPIC, transactionId, verificationEvent);
+            kafkaTemplate.send(VERIFICATION_REQUIRED_TOPIC, transactionId, verificationEvent).join();
         }
         else{
             // Transaction is clean
@@ -73,7 +72,7 @@ public class FraudDetectionService {
             transactionCleanEvent.put("isFraud", false);
             transactionCleanEvent.put("reason", null);
 
-            kafkaTemplate.send(FRAUD_CHECK_CLEAN_RESULT_TOPIC, transactionId, transactionCleanEvent);
+            kafkaTemplate.send(FRAUD_CHECK_CLEAN_RESULT_TOPIC, transactionId, transactionCleanEvent).join();
         }
     }
 

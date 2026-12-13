@@ -1,0 +1,15 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>com.banking</groupId>
+  <artifactId>banking-platform</artifactId>
+  <version>1.0.0</version>
+  <packaging>pom</packaging>
+  <modules>
+    <module>account-service</module>
+    <module>api-gateway</module>
+    <module>fraud-detection-service</module>
+    <module>notification-service</module>
+    <module>payment-service</module>
+    <module>transaction-service</module>
+  </modules>
+</project>

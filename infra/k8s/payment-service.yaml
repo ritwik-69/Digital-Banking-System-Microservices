@@ -1,0 +1,99 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: payment-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels: &id001
+      app: payment-service
+  template:
+    metadata:
+      labels: *id001
+    spec:
+      automountServiceAccountToken: false
+      containers:
+      - name: payment-service
+        image: banking/payment-service:local
+        ports:
+        - containerPort: 8083
+          name: http
+        resources:
+          requests:
+            cpu: 100m
+            memory: 256Mi
+          limits:
+            cpu: '1'
+            memory: 768Mi
+        imagePullPolicy: IfNotPresent
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 10001
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+        readinessProbe:
+          httpGet:
+            path: /actuator/health/readiness
+            port: http
+          timeoutSeconds: 3
+          periodSeconds: 5
+          failureThreshold: 3
+        livenessProbe:
+          httpGet:
+            path: /actuator/health/liveness
+            port: http
+          timeoutSeconds: 3
+          periodSeconds: 10
+          failureThreshold: 3
+        startupProbe:
+          httpGet:
+            path: /actuator/health/liveness
+            port: http
+          timeoutSeconds: 3
+          periodSeconds: 5
+          failureThreshold: 48
+        envFrom:
+        - configMapRef:
+            name: bank-config
+        env:
+        - name: SPRING_DATASOURCE_URL
+          value: jdbc:mysql://mysql:3306/payment_db?allowPublicKeyRetrieval=true&useSSL=false
+        - name: DB_USER
+          value: payment
+        - name: DB_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: bank-secrets
+              key: PAYMENT_PASSWORD
+        - name: RAZORPAY_WEBHOOK_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: bank-secrets
+              key: WEBHOOK_SECRET
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: payment-service
+spec:
+  selector:
+    app: payment-service
+  ports:
+  - name: http
+    port: 8083
+    targetPort: 8083
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: payment-service-metrics
+spec:
+  selector:
+    app: payment-service
+  ports:
+  - name: http
+    port: 8083
+    targetPort: 8083
+  clusterIP: None

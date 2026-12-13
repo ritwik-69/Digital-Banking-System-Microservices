@@ -2,19 +2,20 @@ spring:
   application:
     name: payment-service
   datasource:
-    url: jdbc:mysql://host.docker.internal:3306/payment_db?createDatabaseIfNotExist=true
-    username: YOUR_USERNAME
-    password: YOUR_PASSWORD
+    url: jdbc:mysql://localhost:3306/payment_db?createDatabaseIfNotExist=true
+    username: ${DB_USER:root}
+    password: ${DB_PASSWORD:}
     driver-class-name: com.mysql.cj.jdbc.Driver
   jpa:
     hibernate:
       ddl-auto: update
-    show-sql: true
+    open-in-view: false
+    show-sql: false
     properties:
       hibernate:
         dialect: org.hibernate.dialect.MySQLDialect
   kafka:
-    bootstrap-servers: localhost:29092
+    bootstrap-servers: localhost:9092
     producer:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
@@ -22,14 +23,25 @@ spring:
 server:
   port: 8083
 
+payments:
+  mock: ${PAYMENTS_MOCK:true}
+
 # Razorpay Configuration
 razorpay:
-  key-id: your_key_id
-  key-secret: your_key_secret
-  webhook-secret: your-webhook-secret
+  key-id: ${RAZORPAY_KEY_ID:}
+  key-secret: ${RAZORPAY_KEY_SECRET:}
+  webhook-secret: ${RAZORPAY_WEBHOOK_SECRET:}
 
 management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true

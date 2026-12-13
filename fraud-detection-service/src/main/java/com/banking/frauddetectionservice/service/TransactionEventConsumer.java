@@ -28,10 +28,6 @@ public class TransactionEventConsumer {
         log.info("Received transaction for fraud check: {}",
                 payload.get("transactionId"));
 
-        try {
-            fraudDetectionService.checkTransaction(payload);
-        } catch (Exception e) {
-            log.error("Error in fraud detection: {}", e.getMessage());
-        }
+        fraudDetectionService.checkTransaction(payload);
     }
 }

@@ -159,11 +159,7 @@ public class NotificationService {
     private void sendAlert(String accountNumber,
                            String subject,
                            String message) {
-        log.info("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");
-        log.info("NOTIFICATION SENT");
-        log.info("Account : {}", accountNumber);
-        log.info("Subject : {}", subject);
-        log.info("Message : {}", message);
-        log.info("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━");
+        // Local notification sink. Never emit OTPs or full account details to logs.
+        log.info("Notification prepared by local sink");
     }
 }

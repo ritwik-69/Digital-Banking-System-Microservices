@@ -54,7 +54,7 @@ public class TransactionEventConsumer {
             }
 
             // Generate 6 digit otp
-            String otp = String.format("%06d", (int) (Math.random() * 900000) + 100000);
+            String otp = String.format("%06d", new java.security.SecureRandom().nextInt(900000) + 100000);
 
             // Store OTP in Redis - expires in 5 minutes
             String otpKey = "verification:otp" + transactionId;

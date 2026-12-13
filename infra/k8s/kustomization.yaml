@@ -1,0 +1,26 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: banking
+resources:
+- config.yaml
+- api-gateway.yaml
+- account-service.yaml
+- transaction-service.yaml
+- payment-service.yaml
+- fraud-detection-service.yaml
+- notification-service.yaml
+- dependencies.yaml
+configMapGenerator:
+- name: db-init
+  files:
+  - mysql-init.sh
+- name: monitoring
+  files:
+  - prometheus.yml
+  - provider.yml
+  - datasource.yml
+  - dashboard.json
+secretGenerator:
+- name: bank-secrets
+  envs:
+  - bank.env

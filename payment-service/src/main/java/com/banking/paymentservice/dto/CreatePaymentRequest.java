@@ -15,11 +15,14 @@ import java.math.BigDecimal;
 public class CreatePaymentRequest {
 
     @NotBlank(message = "Account number is required")
+    @jakarta.validation.constraints.Size(max = 100)
     private String accountNumber;
 
     @NotNull(message = "Amount is required")
+    @jakarta.validation.constraints.Digits(integer = 13, fraction = 2)
     @Positive(message = "Amount must be positive")
     private BigDecimal amount;
 
+    @jakarta.validation.constraints.Size(max = 255)
     private String description;
 }

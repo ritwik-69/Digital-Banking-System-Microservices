@@ -1,59 +1,199 @@
-version: '3.8'
-
 services:
-
-
   redis:
-    image: redis:latest
-    container_name: redis
-    ports:
-      - "6379:6379"
-    networks:
-      - banking-network
-
+    image: redis:7.4-alpine
+    healthcheck:
+      test:
+      - CMD-SHELL
+      - redis-cli ping | grep PONG
+      interval: 10s
+      timeout: 6s
+      retries: 15
+      start_period: 25s
   mysql:
     image: mysql:8.0
-    container_name: mysql
     environment:
-      MYSQL_ROOT_PASSWORD: root
-    ports:
-      - "3306:3306"
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Run python scripts/setup.py first}
+      ACCOUNT_PASSWORD: ${ACCOUNT_PASSWORD:?Run python scripts/setup.py first}
+      TRANSACTION_PASSWORD: ${TRANSACTION_PASSWORD:?Run python scripts/setup.py first}
+      PAYMENT_PASSWORD: ${PAYMENT_PASSWORD:?Run python scripts/setup.py first}
     volumes:
-      - mysql-data:/var/lib/mysql
-    networks:
-      - banking-network
-
+    - bank-lab-data:/var/lib/mysql
+    - ./infra/mysql/init.sh:/docker-entrypoint-initdb.d/10-init.sh:ro
+    healthcheck:
+      test:
+      - CMD-SHELL
+      - mysqladmin ping -h 127.0.0.1 --silent
+      interval: 10s
+      timeout: 6s
+      retries: 15
+      start_period: 25s
   zookeeper:
-    image: confluentinc/cp-zookeeper:7.4.0
-    container_name: zookeeper
+    image: confluentinc/cp-zookeeper:7.6.1
     environment:
-      ZOOKEEPER_CLIENT_PORT: 2181
-      ZOOKEEPER_TICK_TIME: 2000
-    networks:
-      - banking-network
-
-
+      ZOOKEEPER_CLIENT_PORT: '2181'
+      ZOOKEEPER_TICK_TIME: '2000'
   kafka:
-    image: confluentinc/cp-kafka:7.4.0
-    container_name: kafka
+    image: confluentinc/cp-kafka:7.6.1
     depends_on:
-      - zookeeper
-    ports:
-      - "9092:9092"
+    - zookeeper
     environment:
-      KAFKA_BROKER_ID: 1
+      KAFKA_BROKER_ID: '1'
       KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
-      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
-      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:9092
-      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
-      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
-      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
-    networks:
-      - banking-network
-
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:29092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: '1'
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: 'true'
+      KAFKA_HEAP_OPTS: -Xms256m -Xmx512m
+    healthcheck:
+      test:
+      - CMD-SHELL
+      - kafka-topics --bootstrap-server localhost:29092 --list >/dev/null
+      interval: 10s
+      timeout: 6s
+      retries: 15
+      start_period: 25s
+  api-gateway:
+    build: ./api-gateway
+    image: banking/api-gateway:local
+    environment:
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      SPRING_DATA_REDIS_HOST: redis
+      ACCOUNT_SERVICE_URL: http://account-service:8081
+      TRANSACTION_SERVICE_URL: http://transaction-service:8082
+      PAYMENT_SERVICE_URL: http://payment-service:8083
+      PAYMENTS_MOCK: 'true'
+      SPRING_JPA_OPEN_IN_VIEW: 'false'
+      SPRING_KAFKA_PRODUCER_PROPERTIES_MAX_BLOCK_MS: '5000'
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=60 -XX:ActiveProcessorCount=2
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: on-failure:3
+    ports:
+    - 127.0.0.1:8080:8080
+  account-service:
+    build: ./account-service
+    image: banking/account-service:local
+    environment:
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      SPRING_DATA_REDIS_HOST: redis
+      ACCOUNT_SERVICE_URL: http://account-service:8081
+      TRANSACTION_SERVICE_URL: http://transaction-service:8082
+      PAYMENT_SERVICE_URL: http://payment-service:8083
+      PAYMENTS_MOCK: 'true'
+      SPRING_JPA_OPEN_IN_VIEW: 'false'
+      SPRING_KAFKA_PRODUCER_PROPERTIES_MAX_BLOCK_MS: '5000'
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=60 -XX:ActiveProcessorCount=2
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/account_db?allowPublicKeyRetrieval=true&useSSL=false
+      DB_USER: account
+      DB_PASSWORD: ${ACCOUNT_PASSWORD:?Run python scripts/setup.py first}
+    depends_on:
+      kafka:
+        condition: service_healthy
+      mysql:
+        condition: service_healthy
+    restart: on-failure:3
+    ports:
+    - 127.0.0.1:8081:8081
+  transaction-service:
+    build: ./transaction-service
+    image: banking/transaction-service:local
+    environment:
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      SPRING_DATA_REDIS_HOST: redis
+      ACCOUNT_SERVICE_URL: http://account-service:8081
+      TRANSACTION_SERVICE_URL: http://transaction-service:8082
+      PAYMENT_SERVICE_URL: http://payment-service:8083
+      PAYMENTS_MOCK: 'true'
+      SPRING_JPA_OPEN_IN_VIEW: 'false'
+      SPRING_KAFKA_PRODUCER_PROPERTIES_MAX_BLOCK_MS: '5000'
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=60 -XX:ActiveProcessorCount=2
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/transaction_db?allowPublicKeyRetrieval=true&useSSL=false
+      DB_USER: transaction
+      DB_PASSWORD: ${TRANSACTION_PASSWORD:?Run python scripts/setup.py first}
+    depends_on:
+      kafka:
+        condition: service_healthy
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: on-failure:3
+  payment-service:
+    build: ./payment-service
+    image: banking/payment-service:local
+    environment:
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      SPRING_DATA_REDIS_HOST: redis
+      ACCOUNT_SERVICE_URL: http://account-service:8081
+      TRANSACTION_SERVICE_URL: http://transaction-service:8082
+      PAYMENT_SERVICE_URL: http://payment-service:8083
+      PAYMENTS_MOCK: 'true'
+      SPRING_JPA_OPEN_IN_VIEW: 'false'
+      SPRING_KAFKA_PRODUCER_PROPERTIES_MAX_BLOCK_MS: '5000'
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=60 -XX:ActiveProcessorCount=2
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/payment_db?allowPublicKeyRetrieval=true&useSSL=false
+      DB_USER: payment
+      DB_PASSWORD: ${PAYMENT_PASSWORD:?Run python scripts/setup.py first}
+      RAZORPAY_WEBHOOK_SECRET: ${WEBHOOK_SECRET:?Run python scripts/setup.py first}
+    depends_on:
+      kafka:
+        condition: service_healthy
+      mysql:
+        condition: service_healthy
+    restart: on-failure:3
+  fraud-detection-service:
+    build: ./fraud-detection-service
+    image: banking/fraud-detection-service:local
+    environment:
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      SPRING_DATA_REDIS_HOST: redis
+      ACCOUNT_SERVICE_URL: http://account-service:8081
+      TRANSACTION_SERVICE_URL: http://transaction-service:8082
+      PAYMENT_SERVICE_URL: http://payment-service:8083
+      PAYMENTS_MOCK: 'true'
+      SPRING_JPA_OPEN_IN_VIEW: 'false'
+      SPRING_KAFKA_PRODUCER_PROPERTIES_MAX_BLOCK_MS: '5000'
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=60 -XX:ActiveProcessorCount=2
+    depends_on:
+      kafka:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: on-failure:3
+  notification-service:
+    build: ./notification-service
+    image: banking/notification-service:local
+    environment:
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      SPRING_DATA_REDIS_HOST: redis
+      ACCOUNT_SERVICE_URL: http://account-service:8081
+      TRANSACTION_SERVICE_URL: http://transaction-service:8082
+      PAYMENT_SERVICE_URL: http://payment-service:8083
+      PAYMENTS_MOCK: 'true'
+      SPRING_JPA_OPEN_IN_VIEW: 'false'
+      SPRING_KAFKA_PRODUCER_PROPERTIES_MAX_BLOCK_MS: '5000'
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=60 -XX:ActiveProcessorCount=2
+    depends_on:
+      kafka:
+        condition: service_healthy
+    restart: on-failure:3
+  prometheus:
+    image: prom/prometheus:v3.2.1
+    ports:
+    - 127.0.0.1:9090:9090
+    volumes:
+    - ./infra/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+  grafana:
+    image: grafana/grafana:11.5.2
+    ports:
+    - 127.0.0.1:3001:3000
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:?Run python scripts/setup.py first}
+      GF_ANALYTICS_REPORTING_ENABLED: 'false'
+    volumes:
+    - ./infra/monitoring/datasource.yml:/etc/grafana/provisioning/datasources/bank.yml:ro
+    - ./infra/monitoring/provider.yml:/etc/grafana/provisioning/dashboards/bank.yml:ro
+    - ./infra/monitoring/dashboard.json:/var/lib/grafana/dashboards/bank.json:ro
 volumes:
-  mysql-data:
-
-networks:
-  banking-network:
-    driver: bridge
+  bank-lab-data: {}

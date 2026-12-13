@@ -1,0 +1,12 @@
+**/target/
+**/.idea/
+**/*.iml
+.env
+**/bank.env
+**/.terraform/
+*.tfstate*
+*.tfplan
+*.log
+__pycache__/
+k6-summary.json
+rendered.yaml
